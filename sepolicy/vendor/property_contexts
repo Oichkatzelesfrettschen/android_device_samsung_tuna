@@ -3,3 +3,7 @@ vendor.power.             u:object_r:vendor_power_prop:s0
 # CameraManager (frameworks/base) reads this in app processes to route
 # camera2 calls for HAL1-only devices through the legacy shim.
 ro.camera.legacy_camera2_shim u:object_r:camera_config_prop:s0 exact bool
+
+# hwui reads this in app processes to fill hardware bitmaps through a
+# stride-aware CPU copy (device.mk, Graphics).
+ro.hwui.hardware_bitmap_cpu_upload u:object_r:graphics_config_prop:s0 exact bool
