@@ -87,7 +87,8 @@ PRODUCT_SOONG_NAMESPACES += hardware/broadcom/libbt
 # calibration from the camera module flash into the DCC directory that
 # the OMX camera proxy reads at DCC_Init(). The camera app is Camera2 from
 # handheld_product.mk, which camera2.portability.force_api=1 (omap4.mk)
-# keeps on the API1 path.
+# keeps on the API1 path. ro.camera.legacy_camera2_shim routes camera2
+# clients of these HAL1 devices through the framework's legacy shim.
 PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-impl \
     android.hardware.camera.provider@2.4-service \
@@ -97,6 +98,7 @@ PRODUCT_PACKAGES += \
 
 PRODUCT_PROPERTY_OVERRIDES += \
     camera.disable_zsl_mode=1 \
+    ro.camera.legacy_camera2_shim=true \
     media.stagefright.legacyencoder=true \
     media.stagefright.less-secure=true
 
