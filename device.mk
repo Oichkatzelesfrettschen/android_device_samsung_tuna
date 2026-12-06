@@ -189,6 +189,14 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PROPERTY_OVERRIDES += \
     debug.stagefright.ccodec=4
 
+# On an early-suspend kernel a "mem" write to /sys/power/state returns success at
+# once and the kernel suspends later, when its last kernel wakelock drops. The
+# suspend HAL counts each write as a good suspend and retries at its base
+# interval while a kernel wakelock is held; 1000 ms sets the nominal retry rate
+# to one attempt per second.
+PRODUCT_VENDOR_PROPERTIES += \
+    suspend.base_sleep_time_millis=1000
+
 # Power: matrix 5 lists android.hardware.power only as AIDL. The service wraps
 # power.omap4 from hardware/ti/omap4 libpower.
 PRODUCT_PACKAGES += \
