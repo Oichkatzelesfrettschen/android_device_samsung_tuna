@@ -1,0 +1,7 @@
+VERDICT: approve
+
+1. `device.mk:143` — **nit, proved.** The comment says every `mem` write completes “without suspending.” The write reports success before full suspend; the held wakelock prevents full suspend. A maintainer could misread the current wording as evidence that this kernel never suspends through `/sys/power/state`. State the asynchronous success and wakelock condition explicitly.
+
+2. `device.mk:145` — **nit, proved.** “Within 1 s” and “cuts the retries tenfold” overstate a base interval as a hard latency and count guarantee. Scheduling and I/O can extend the interval. A test could reject correct behavior slightly above one second or expect an exact tenfold measured reduction. “Limits the nominal retry rate to one attempt per second” states the mechanism precisely.
+
+The property token at `device.mk:148` exactly matches `suspend.base_sleep_time_millis`. `PRODUCT_VENDOR_PROPERTIES` correctly places this vendor-config property in the vendor property set; this device maps vendor content under `/system/vendor`. The setting limits retry rate but does not terminate the loop. `git diff --check` passed, and the worktree remained clean. The unavailable kernel source leaves the stated 3.4 attribution unverified; the changed comment makes no kernel-version claim.
