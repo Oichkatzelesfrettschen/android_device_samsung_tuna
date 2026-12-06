@@ -140,13 +140,6 @@ PRODUCT_PROPERTY_OVERRIDES += \
     renderthread.skia.usedrawinsteadofclear=false \
     renderthread.skia.savebehind=false
 
-# An early-suspend kernel accepts every "mem" write to /sys/power/state without
-# suspending, so the suspend HAL counts each attempt as good and retries at its
-# base interval while a wakelock blocks suspend. 1 s keeps the screen-off early
-# suspend within 1 s and cuts the retries tenfold.
-PRODUCT_VENDOR_PROPERTIES += \
-    suspend.base_sleep_time_millis=1000
-
 # DDK 1.14 advertises OpenGL ES 2.0 only.
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.opengles.version=131072 \
@@ -195,6 +188,14 @@ PRODUCT_COPY_FILES += \
 # DOMX components stay HIDL IOmx 1.0 under ACodec.
 PRODUCT_PROPERTY_OVERRIDES += \
     debug.stagefright.ccodec=4
+
+# On an early-suspend kernel a "mem" write to /sys/power/state returns success at
+# once and the kernel suspends later, when its last kernel wakelock drops. The
+# suspend HAL counts each write as a good suspend and retries at its base
+# interval while a kernel wakelock is held; 1000 ms sets the nominal retry rate
+# to one attempt per second.
+PRODUCT_VENDOR_PROPERTIES += \
+    suspend.base_sleep_time_millis=1000
 
 # Power: matrix 5 lists android.hardware.power only as AIDL. The service wraps
 # power.omap4 from hardware/ti/omap4 libpower.
