@@ -197,10 +197,12 @@ PRODUCT_PROPERTY_OVERRIDES += \
 # On an early-suspend kernel a "mem" write to /sys/power/state returns success at
 # once and the kernel suspends later, when its last kernel wakelock drops. The
 # suspend HAL counts each write as a good suspend and retries at its base
-# interval while a kernel wakelock is held; 1000 ms sets the nominal retry rate
-# to one attempt per second.
+# interval while a kernel wakelock is held. The kernel grants a "mem" write
+# only once early suspend is complete and no other kernel wakelock is held,
+# so a retry finds the device idle and 100 ms bounds the awake gap that
+# follows a released wakelock.
 PRODUCT_VENDOR_PROPERTIES += \
-    suspend.base_sleep_time_millis=1000
+    suspend.base_sleep_time_millis=100
 
 # Power: matrix 5 lists android.hardware.power only as AIDL. The service wraps
 # power.omap4 from hardware/ti/omap4 libpower.
