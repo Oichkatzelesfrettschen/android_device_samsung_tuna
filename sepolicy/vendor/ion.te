@@ -1,3 +1,3 @@
 # gralloc.omap4 and the SGX userspace open /dev/ion read-write in every
 # process that maps graphics buffers.
-allow { appdomain surfaceflinger } ion_device:chr_file rw_file_perms;
+allow { appdomain -isolated_app_all surfaceflinger } ion_device:chr_file rw_file_perms;
