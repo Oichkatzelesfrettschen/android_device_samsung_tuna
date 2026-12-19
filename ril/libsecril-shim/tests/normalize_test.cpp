@@ -13,9 +13,14 @@ static int failures;
 
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
+/* Restated from ril_service.cpp, independent of the header under test. */
 static bool libril_reg_ok(bool voice, const void *resp, size_t len)
 {
-	return secrilRegAccepted(voice, resp, len);
+	size_t n = len / sizeof(char *);
+
+	if (resp == NULL)
+		return false;
+	return voice ? n == 15 : (n == 6 || n == 11 || n == 13);
 }
 
 static bool libril_signal_ok(const void *resp, size_t len)
@@ -67,6 +72,15 @@ int main(void)
 	forward_reg(true, voice4, sizeof(voice4), buf, &fr, &fl);
 	CHECK(libril_reg_ok(true, fr, fl));
 	CHECK(((char **)fr)[0] == s1 && ((char **)fr)[3] == s4 && ((char **)fr)[14] == NULL);
+
+	/* A data reply between accepted counts keeps every entry. */
+	char *data8[8] = { s1, s2, s3, s4, NULL, NULL, s2, s3 };
+	forward_reg(false, data8, sizeof(data8), buf, &fr, &fl);
+	CHECK(libril_reg_ok(false, fr, fl) && fl == 11 * sizeof(char *));
+	CHECK(((char **)fr)[6] == s2 && ((char **)fr)[7] == s3 && ((char **)fr)[10] == NULL);
+	char *data12[12] = { s1, s2, s3, s4, NULL, NULL, s2, s3, s4, s1, s2, s3 };
+	forward_reg(false, data12, sizeof(data12), buf, &fr, &fl);
+	CHECK(libril_reg_ok(false, fr, fl) && fl == 13 * sizeof(char *) && ((char **)fr)[11] == s3);
 
 	/* An accepted shape passes through untouched. */
 	char *data6[6] = { s1, s2, s3, s4, NULL, NULL };

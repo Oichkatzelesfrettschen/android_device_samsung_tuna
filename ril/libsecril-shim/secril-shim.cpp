@@ -321,6 +321,21 @@ static void onRequestCompleteShim(RIL_Token t, RIL_Errno e, void *response, size
 				}
 			}
 			break;
+		case RIL_REQUEST_OPERATOR:
+			if (e == RIL_E_SUCCESS && (response == NULL ||
+						   responselen != SECRIL_OPERATOR_STRINGS * sizeof(char *))) {
+				char *op[SECRIL_OPERATOR_STRINGS] = { NULL, NULL, NULL };
+				size_t have = response ? responselen / sizeof(char *) : 0;
+				size_t i;
+
+				for (i = 0; i < have && i < SECRIL_OPERATOR_STRINGS; i++)
+					op[i] = ((char **)response)[i];
+				RLOGI("%s: got request %s: %zu-byte reply sent as %d strings.", __FUNCTION__,
+				      requestToString(request), response ? responselen : 0, SECRIL_OPERATOR_STRINGS);
+				rilEnv->OnRequestComplete(t, e, op, sizeof(op));
+				return;
+			}
+			break;
 		case RIL_REQUEST_SIGNAL_STRENGTH:
 			if (e == RIL_E_SUCCESS && response != NULL) {
 				RIL_SignalStrength_v10 ss;
@@ -411,7 +426,9 @@ static void onRadioStateSeen(void)
 {
 	static bool confirmed;
 
-	if (confirmed || origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
+	/* An unsolicited response can arrive from a RIL thread before RIL_Init returns. */
+	if (confirmed || origRilFunctions == NULL ||
+	    origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
 		return;
 	confirmed = true;
 	property_set(SECRIL_BOOT_PROP, "0");

@@ -16,15 +16,17 @@
 #define SECRIL_VOICE_REG_STRINGS 15
 #define SECRIL_DATA_REG_MAX_STRINGS 13
 
+/* The smallest accepted count that holds every entry the reply carries;
+ * entries past the largest count are ones libril never reads. */
 static inline size_t secrilRegTarget(bool voice, size_t have)
 {
 	if (voice)
 		return SECRIL_VOICE_REG_STRINGS;
-	if (have >= 13)
-		return 13;
-	if (have >= 11)
+	if (have <= 6)
+		return 6;
+	if (have <= 11)
 		return 11;
-	return 6;
+	return SECRIL_DATA_REG_MAX_STRINGS;
 }
 
 static inline bool secrilRegAccepted(bool voice, const void *response, size_t responselen)
@@ -35,7 +37,7 @@ static inline bool secrilRegAccepted(bool voice, const void *response, size_t re
 		return false;
 	if (voice)
 		return have == SECRIL_VOICE_REG_STRINGS;
-	return have == 6 || have == 11 || have == 13;
+	return have == 6 || have == 11 || have == SECRIL_DATA_REG_MAX_STRINGS;
 }
 
 /* Fills out (SECRIL_VOICE_REG_STRINGS entries) and returns the string count
@@ -53,6 +55,11 @@ static inline size_t secrilNormalizeReg(bool voice, const void *response,
 		out[i] = i < have ? ((char *const *)response)[i] : NULL;
 	return want;
 }
+
+/* libril completes RIL_REQUEST_OPERATOR as INVALID_RESPONSE unless the
+ * reply is 3 strings; libsec-ril sends NULL while no network is selected.
+ * NULL entries reach the framework as empty names. */
+#define SECRIL_OPERATOR_STRINGS 3
 
 /* libril accepts signal strength only as RIL_SignalStrength_v8 or _v10.
  * libsec-ril answers RIL_REQUEST_SIGNAL_STRENGTH with a 48-byte
