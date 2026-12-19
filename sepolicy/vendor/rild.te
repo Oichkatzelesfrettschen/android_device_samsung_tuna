@@ -22,7 +22,8 @@ set_prop(rild, vendor_secril_prop)
 dontaudit rild { system_prop default_prop }:file r_file_perms;
 
 # libsec-ril sets net.<iface>.dns* and .gw, core properties a vendor domain may
-# not set; the data call response carries DNS and gateway to the framework.
+# not set. hypothesis: the framework takes DNS and gateway from the data call
+# response alone, unchecked without a SIM.
 dontaudit rild net_radio_prop:property_service set;
 
 # Its debug dumps run logcat, a system executable, and read files under the
