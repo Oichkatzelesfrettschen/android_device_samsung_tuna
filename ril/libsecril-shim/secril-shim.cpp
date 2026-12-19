@@ -9,6 +9,8 @@
 /* A copy of the original RIL function table. */
 static const RIL_RadioFunctions *origRilFunctions;
 
+static void onRadioStateSeen(RIL_RadioState state);
+
 /* A copy of the ril environment passed to RIL_Init. */
 static const struct RIL_Env *rilEnv;
 
@@ -132,6 +134,8 @@ static void onRequestCdmaGetSubscriptionSource(RIL_Token t)
 {
 	RIL_RadioState cdmaSubSourceState = origRilFunctions->onStateRequest();
 
+	onRadioStateSeen(cdmaSubSourceState);
+
 	if ((RADIO_STATE_UNAVAILABLE == cdmaSubSourceState) || (RADIO_STATE_OFF == cdmaSubSourceState)) {
 		rilEnv->OnRequestComplete(t, RIL_E_RADIO_NOT_AVAILABLE, NULL, 0);
 		return;
@@ -151,6 +155,8 @@ static void onRequestCdmaGetSubscriptionSource(RIL_Token t)
 static void onRequestVoiceRadioTech(RIL_Token t)
 {
 	RIL_RadioState voiceRadioTechState = origRilFunctions->onStateRequest();
+
+	onRadioStateSeen(voiceRadioTechState);
 
 	if ((RADIO_STATE_UNAVAILABLE == voiceRadioTechState) || (RADIO_STATE_OFF == voiceRadioTechState)) {
 		rilEnv->OnRequestComplete(t, RIL_E_RADIO_NOT_AVAILABLE, NULL, 0);
@@ -254,13 +260,11 @@ static void onRequestShim(int request, void *data, size_t datalen, RIL_Token t)
 }
 
 #if SHIM_UPGRADE_VERSION >= 7
-static void onRadioStateSeen(void);
-
 static RIL_RadioState onStateRequestShim()
 {
 	RIL_RadioState state = origRilFunctions->onStateRequest();
 
-	onRadioStateSeen();
+	onRadioStateSeen(state);
 	if (state > RADIO_STATE_UNAVAILABLE) {
 		state = RADIO_STATE_ON;
 	}
@@ -426,18 +430,16 @@ static void onUnsolRadioStateChanged(const void *data, size_t datalen)
 #endif
 
 /* A radio state other than UNAVAILABLE means the modem booted and answers. */
-static void onRadioStateSeen(void)
+static void onRadioStateSeen(RIL_RadioState state)
 {
-	static bool confirmed;
+	static int confirmed;
 
-	/* Reached from the RIL's threads and from libril's state requests. */
-	if (__atomic_load_n(&confirmed, __ATOMIC_ACQUIRE) ||
-	    origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
+	if (!secrilClaimAnswer(&confirmed, state != RADIO_STATE_UNAVAILABLE))
 		return;
-	if (__atomic_exchange_n(&confirmed, true, __ATOMIC_ACQ_REL))
-		return;
-	if (property_set(SECRIL_BOOT_PROP, "0"))
+	if (property_set(SECRIL_BOOT_PROP, "0")) {
 		RLOGW("%s: could not reset " SECRIL_BOOT_PROP, __FUNCTION__);
+		secrilRearmAnswer(&confirmed);
+	}
 }
 
 static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_t datalen)
@@ -445,13 +447,13 @@ static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_
 	/* The radio state handlers below call into the RIL, and a RIL thread can
 	 * report a radio state change before RIL_Init returns. */
 	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED &&
-	    CC_UNLIKELY(origRilFunctions == NULL)) {
+	    CC_UNLIKELY(__atomic_load_n(&origRilFunctions, __ATOMIC_ACQUIRE) == NULL)) {
 		rilEnv->OnUnsolicitedResponse(unsolResponse, data, datalen);
 		return;
 	}
 
 	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED)
-		onRadioStateSeen();
+		onRadioStateSeen(origRilFunctions->onStateRequest());
 
 	switch (unsolResponse) {
 		case RIL_UNSOL_SIGNAL_STRENGTH: {
@@ -599,26 +601,23 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 
 	/* origRilInit boots the modem; hold the boot back after repeated failures. */
 	{
-		int attempts = property_get_int32(SECRIL_BOOT_PROP, 0);
-		unsigned wait;
-
-		if (attempts < 0)
-			attempts = 0;
-		else if (attempts > 1000)
-			attempts = 1000;
-		wait = secrilBootBackoff(attempts);
+		int attempts = secrilClampBootCount(property_get_int32(SECRIL_BOOT_PROP, 0));
+		unsigned wait = secrilBootBackoff(attempts);
 
 		if (wait) {
 			RLOGW("%s: %d modem boots without a modem answer; waiting %u s before the next.",
 			      __FUNCTION__, attempts, wait);
-			sleep(wait);
+			/* sleep() returns the unslept seconds after a signal. */
+			while (wait)
+				wait = sleep(wait);
 		}
 		snprintf(propBuf, sizeof(propBuf), "%d", attempts + 1);
 		if (property_set(SECRIL_BOOT_PROP, propBuf))
 			RLOGW("%s: could not record the boot in " SECRIL_BOOT_PROP, __FUNCTION__);
 	}
 
-	origRilFunctions = origRilInit(&shimmedEnv, argc, argv);
+	/* The RIL's threads read this pointer while origRilInit runs. */
+	__atomic_store_n(&origRilFunctions, origRilInit(&shimmedEnv, argc, argv), __ATOMIC_RELEASE);
 	if (CC_UNLIKELY(!origRilFunctions)) {
 		RLOGE("%s: the original RIL_Init derped.", __FUNCTION__);
 		goto fail_after_dlopen;
@@ -629,7 +628,7 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 
 	/* The modem can leave UNAVAILABLE before origRilInit returns, while the
 	 * early radio state path still skips onRadioStateSeen. */
-	onRadioStateSeen();
+	onRadioStateSeen(origRilFunctions->onStateRequest());
 
 	/* Shim functions as needed. */
 	shimmedFunctions = *origRilFunctions;

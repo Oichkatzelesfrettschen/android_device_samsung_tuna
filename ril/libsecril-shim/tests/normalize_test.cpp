@@ -6,6 +6,10 @@
  * -DSECRIL_PRE_FIX replays the shim before normalization; it must fail. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
+
+#include <atomic>
+#include <thread>
 
 #include "../secril-shim-normalize.h"
 
@@ -109,6 +113,43 @@ int main(void)
 	CHECK(secrilBootBackoff(0) == 0 && secrilBootBackoff(2) == 0);
 	CHECK(secrilBootBackoff(3) == 30 && secrilBootBackoff(4) == 60 && secrilBootBackoff(7) == 480);
 	CHECK(secrilBootBackoff(8) == 600 && secrilBootBackoff(1000) == 600);
+
+
+	/* Boot count: clamp, and one reset per process whichever reporter wins. */
+	CHECK(secrilClampBootCount(-5) == 0 && secrilClampBootCount(7) == 7);
+	CHECK(secrilClampBootCount(5000) == SECRIL_BOOT_COUNT_MAX && secrilClampBootCount(INT_MAX) == SECRIL_BOOT_COUNT_MAX);
+	{
+		int confirmed = 0;
+
+		CHECK(!secrilClaimAnswer(&confirmed, false));
+		CHECK(secrilClaimAnswer(&confirmed, true));
+		CHECK(!secrilClaimAnswer(&confirmed, true));
+		secrilRearmAnswer(&confirmed);
+		CHECK(secrilClaimAnswer(&confirmed, true));
+	}
+	{
+		int round, wins_total = 0;
+
+		for (round = 0; round < 2000; round++) {
+			static int confirmed;
+			std::atomic<int> wins(0), ready(0);
+			auto claim = [&] {
+				/* Both threads claim at once, so a non-atomic claim races. */
+				ready++;
+				while (ready < 2) {
+				}
+				wins += secrilClaimAnswer(&confirmed, true);
+			};
+			std::thread a(claim);
+			std::thread b(claim);
+
+			a.join();
+			b.join();
+			wins_total += wins == 1;
+			secrilRearmAnswer(&confirmed);
+		}
+		CHECK(wins_total == 2000);
+	}
 
 	if (failures) { fprintf(stderr, "%d failure(s)\n", failures); return 1; }
 	puts("secril-shim normalize: all checks pass");

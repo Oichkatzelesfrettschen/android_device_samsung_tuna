@@ -121,4 +121,29 @@ static inline unsigned secrilBootBackoff(int fails)
 	return s < SECRIL_BOOT_BACKOFF_MAX_S ? s : SECRIL_BOOT_BACKOFF_MAX_S;
 }
 
+/* The first radio state other than UNAVAILABLE that the shim sees means the
+ * modem booted and answers; it resets the boot count once per rild process.
+ * The RIL's threads and libril's state requests race to report it. A failed
+ * reset rearms the claim so a later report retries. */
+static inline bool secrilClaimAnswer(int *confirmed, bool answers)
+{
+	if (!answers || __atomic_load_n(confirmed, __ATOMIC_ACQUIRE))
+		return false;
+	return !__atomic_exchange_n(confirmed, 1, __ATOMIC_ACQ_REL);
+}
+
+static inline void secrilRearmAnswer(int *confirmed)
+{
+	__atomic_store_n(confirmed, 0, __ATOMIC_RELEASE);
+}
+
+/* A stored count outside 0..SECRIL_BOOT_COUNT_MAX is corrupt; the cap keeps
+ * the count + 1 the shim stores within int. */
+#define SECRIL_BOOT_COUNT_MAX 1000
+
+static inline int secrilClampBootCount(int n)
+{
+	return n < 0 ? 0 : n > SECRIL_BOOT_COUNT_MAX ? SECRIL_BOOT_COUNT_MAX : n;
+}
+
 #endif /* __SECRIL_SHIM_NORMALIZE_H__ */

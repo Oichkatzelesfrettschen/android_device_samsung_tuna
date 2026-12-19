@@ -9,9 +9,9 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 CXX=${CXX:-c++}
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/post" "$tmp/pre"; rmdir "$tmp"' EXIT
-"$CXX" -std=c++17 -Wall -Wextra -Werror -I"$inc" "$here/normalize_test.cpp" -o "$tmp/post"
+"$CXX" -std=c++17 -Wall -Wextra -Werror -pthread -I"$inc" "$here/normalize_test.cpp" -o "$tmp/post"
 "$tmp/post"
-"$CXX" -std=c++17 -Wall -Wextra -Werror -DSECRIL_PRE_FIX -I"$inc" "$here/normalize_test.cpp" -o "$tmp/pre"
+"$CXX" -std=c++17 -Wall -Wextra -Werror -pthread -DSECRIL_PRE_FIX -I"$inc" "$here/normalize_test.cpp" -o "$tmp/pre"
 if "$tmp/pre" >/dev/null 2>&1; then
 	echo "control: the pre-fix forwarding passed; the check cannot fail" >&2
 	exit 1
