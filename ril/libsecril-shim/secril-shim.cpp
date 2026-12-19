@@ -1,4 +1,10 @@
 #include "secril-shim.h"
+#include "secril-shim-normalize.h"
+
+#include <unistd.h>
+
+/* Count of modem boots in a row without a modem answer; see secrilBootBackoff. */
+#define SECRIL_BOOT_PROP "vendor.secril.boot_attempts"
 
 /* A copy of the original RIL function table. */
 static const RIL_RadioFunctions *origRilFunctions;
@@ -300,6 +306,33 @@ static void onRequestCompleteShim(RIL_Token t, RIL_Errno e, void *response, size
 			}
 			/* If this was already a v6 reply, continue as usual. */
 			break;
+		case RIL_REQUEST_VOICE_REGISTRATION_STATE:
+		case RIL_REQUEST_DATA_REGISTRATION_STATE:
+			if (e == RIL_E_SUCCESS) {
+				char *reg[SECRIL_VOICE_REG_STRINGS];
+				size_t n = secrilNormalizeReg(request == RIL_REQUEST_VOICE_REGISTRATION_STATE,
+							      response, responselen, reg);
+
+				if (n) {
+					RLOGI("%s: got request %s: %zu-byte reply sent as %zu strings.", __FUNCTION__,
+					      requestToString(request), response ? responselen : 0, n);
+					rilEnv->OnRequestComplete(t, e, reg, n * sizeof(char *));
+					return;
+				}
+			}
+			break;
+		case RIL_REQUEST_SIGNAL_STRENGTH:
+			if (e == RIL_E_SUCCESS && response != NULL) {
+				RIL_SignalStrength_v10 ss;
+
+				if (secrilWidenSignal(response, responselen, &ss)) {
+					rilEnv->OnRequestComplete(t, e, &ss, sizeof(ss));
+					return;
+				}
+				RLOGW("%s: got request %s: %zu-byte reply left as is.", __FUNCTION__,
+				      requestToString(request), responselen);
+			}
+			break;
 		case RIL_REQUEST_DEVICE_IDENTITY:
 			/* The GET_IMEI reply is one string, response points at its
 			 * characters (libril responseString() ignores responselen, and
@@ -373,9 +406,32 @@ static void onUnsolRadioStateChanged(const void *data, size_t datalen)
 }
 #endif
 
+/* A radio state other than UNAVAILABLE means the modem booted and answers. */
+static void onRadioStateSeen(void)
+{
+	static bool confirmed;
+
+	if (confirmed || origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
+		return;
+	confirmed = true;
+	property_set(SECRIL_BOOT_PROP, "0");
+}
+
 static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_t datalen)
 {
+	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED)
+		onRadioStateSeen();
+
 	switch (unsolResponse) {
+		case RIL_UNSOL_SIGNAL_STRENGTH: {
+			RIL_SignalStrength_v10 ss;
+
+			if (secrilWidenSignal(data, datalen, &ss)) {
+				rilEnv->OnUnsolicitedResponse(unsolResponse, &ss, sizeof(ss));
+				return;
+			}
+			break;
+		}
 #if SHIM_UPGRADE_VERSION >= 7
 		case RIL_UNSOL_SIM_REFRESH:
 			/* Upgrade SIM_REFRESH to a RIL_SimRefreshResponse_v7 */
@@ -509,6 +565,20 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 
 	/* Fix RIL issues by patching memory: pre-init pass. */
 	patchMem(origRil, true);
+
+	/* origRilInit boots the modem; hold the boot back after repeated failures. */
+	{
+		int attempts = property_get_int32(SECRIL_BOOT_PROP, 0);
+		unsigned wait = secrilBootBackoff(attempts);
+
+		if (wait) {
+			RLOGW("%s: %d modem boots without a modem answer; waiting %u s before the next.",
+			      __FUNCTION__, attempts, wait);
+			sleep(wait);
+		}
+		snprintf(propBuf, sizeof(propBuf), "%d", attempts + 1);
+		property_set(SECRIL_BOOT_PROP, propBuf);
+	}
 
 	origRilFunctions = origRilInit(&shimmedEnv, argc, argv);
 	if (CC_UNLIKELY(!origRilFunctions)) {
