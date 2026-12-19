@@ -20,3 +20,4 @@ genfscon sysfs /module/bcmdhd/parameters/firmware_path          u:object_r:sysfs
 # enable attribute the sensors HAL writes.
 genfscon sysfs /devices/virtual/input                           u:object_r:sysfs_tuna_sensors:s0
 genfscon proc /sys/vm/swappiness                               u:object_r:proc_tuna_swappiness:s0
+genfscon sysfs /board_properties/soc/family                     u:object_r:sysfs_tuna_soc_family:s0

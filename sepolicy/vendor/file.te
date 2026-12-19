@@ -11,3 +11,7 @@ type sysfs_tuna_sensors, fs_type, sysfs_type;
 # the earlysuspend state machine reaches the display-stopped or drawing state.
 type sysfs_fb_earlysuspend, fs_type, sysfs_type;
 type proc_tuna_swappiness, fs_type, proc_type;
+
+# The SoC family node of the board properties; its siblings die_id and
+# production_id identify the device and keep the sysfs label.
+type sysfs_tuna_soc_family, fs_type, sysfs_type;
