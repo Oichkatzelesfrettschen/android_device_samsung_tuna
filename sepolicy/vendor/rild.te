@@ -11,3 +11,6 @@ allow rild tuna_radio_data_file:file create_file_perms;
 allow rild tuna_radio_data_file:lnk_file r_file_perms;
 allow rild sysfs_tuna_otg:file rw_file_perms;
 allow rild proc_net:file w_file_perms;
+
+# libsecril-shim counts modem boots without a modem answer and backs off.
+set_prop(rild, vendor_secril_prop)
