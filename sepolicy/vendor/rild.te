@@ -14,3 +14,21 @@ allow rild proc_net:file w_file_perms;
 
 # libsecril-shim counts modem boots without a modem answer and backs off.
 set_prop(rild, vendor_secril_prop)
+
+# libsec-ril reads sys.deviceOffReq and sys.power_off to power the modem down
+# with the system.
+get_prop(rild, system_prop)
+
+# libsec-ril also reads ro.build.PDA and ro.dun.apn, which this build leaves
+# unset; vendor domains may not read system-internal properties, and an unset
+# property reads as empty either way.
+dontaudit rild default_prop:file r_file_perms;
+
+# libsec-ril sets net.<iface>.dns* and .gw, core properties a vendor domain may
+# not set; the data call response carries DNS and gateway to the framework.
+dontaudit rild net_radio_prop:property_service set;
+
+# Its debug dumps run logcat, a system executable, and read files under the
+# telephony provider's app data; vendor domains may do neither.
+dontaudit rild logcat_exec:file { execute execute_no_trans getattr open read map };
+dontaudit rild radio_data_file:dir search;
