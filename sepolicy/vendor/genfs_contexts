@@ -12,3 +12,11 @@ genfscon sysfs /devices/tuna_otg                                u:object_r:sysfs
 genfscon sysfs /devices/platform/omap/pvrsrvkm.0/sgxfreq          u:object_r:sysfs_sgxfreq:s0
 genfscon sysfs /power/wait_for_fb_sleep                         u:object_r:sysfs_fb_earlysuspend:s0
 genfscon sysfs /power/wait_for_fb_wake                          u:object_r:sysfs_fb_earlysuspend:s0
+genfscon sysfs /devices/platform/omap/omap_i2c.4/i2c-4/4-0036/power_supply u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/platform/pda-power/power_supply         u:object_r:sysfs_batteryinfo:s0
+genfscon sysfs /devices/omapdss/display0/backlight              u:object_r:sysfs_leds:s0
+genfscon sysfs /module/bcmdhd/parameters/firmware_path          u:object_r:sysfs_wlan_fwpath:s0
+# The barometer, proximity and light sensors are virtual input devices whose
+# enable attribute the sensors HAL writes.
+genfscon sysfs /devices/virtual/input                           u:object_r:sysfs_tuna_sensors:s0
+genfscon proc /sys/vm/swappiness                               u:object_r:proc_tuna_swappiness:s0

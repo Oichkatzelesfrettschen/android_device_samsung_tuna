@@ -1,0 +1,4 @@
+# memtrack.omap4 reads per-process GPU and ION usage from the SGX and ION
+# drivers.
+allow hal_memtrack_default gpu_device:chr_file rw_file_perms;
+allow hal_memtrack_default ion_device:chr_file rw_file_perms;
