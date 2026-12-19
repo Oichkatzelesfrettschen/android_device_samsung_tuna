@@ -156,6 +156,7 @@ service tee_fs_setup /vendor/bin/tee-fs-setup.sh
     oneshot
 
 on property:vendor.tee_fs.ready=true
+    restorecon_recursive /tee
     start smc_pa_wvdrm
     start tf_daemon
 

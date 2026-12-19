@@ -1,0 +1,3 @@
+# pvrsrvinit runs after init.omap4.rc has inserted the SGX modules; its own
+# module request finds them loaded.
+dontaudit pvrsrvinit self:capability sys_module;
