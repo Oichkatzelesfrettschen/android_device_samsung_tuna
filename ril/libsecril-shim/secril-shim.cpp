@@ -392,9 +392,8 @@ static void onUnsolSimRefresh(const int *v6_sim_refresh)
 #endif
 
 #if SHIM_UPGRADE_VERSION >= 7
-static void onUnsolRadioStateChanged(const void *data, size_t datalen)
+static void onUnsolRadioStateChanged(RIL_RadioState newRadioState, const void *data, size_t datalen)
 {
-	RIL_RadioState newRadioState = origRilFunctions->onStateRequest();
 	if ((newRadioState > RADIO_STATE_UNAVAILABLE) && (newRadioState < RADIO_STATE_ON)) {
 		int newVoiceRadioTech;
 		int newCdmaSubscriptionSource;
@@ -444,6 +443,8 @@ static void onRadioStateSeen(RIL_RadioState state)
 
 static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_t datalen)
 {
+	RIL_RadioState radioState = RADIO_STATE_UNAVAILABLE;
+
 	/* The radio state handlers below call into the RIL, and a RIL thread can
 	 * report a radio state change before RIL_Init returns. */
 	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED &&
@@ -452,8 +453,10 @@ static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_
 		return;
 	}
 
-	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED)
-		onRadioStateSeen(origRilFunctions->onStateRequest());
+	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED) {
+		radioState = origRilFunctions->onStateRequest();
+		onRadioStateSeen(radioState);
+	}
 
 	switch (unsolResponse) {
 		case RIL_UNSOL_SIGNAL_STRENGTH: {
@@ -474,7 +477,7 @@ static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_
 		case RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED:
 			/* Uses old radio states to notify changes for voice radio tech, cdma sub src, and sim status. */
 			RLOGI("%s: upgrading RESPONSE_RADIO_STATE_CHANGED.", __FUNCTION__);
-			onUnsolRadioStateChanged(data, datalen);
+			onUnsolRadioStateChanged(radioState, data, datalen);
 			return;
 #endif
 	}
@@ -611,7 +614,7 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 			while (wait)
 				wait = sleep(wait);
 		}
-		snprintf(propBuf, sizeof(propBuf), "%d", attempts + 1);
+		snprintf(propBuf, sizeof(propBuf), "%d", secrilClampBootCount(attempts + 1));
 		if (property_set(SECRIL_BOOT_PROP, propBuf))
 			RLOGW("%s: could not record the boot in " SECRIL_BOOT_PROP, __FUNCTION__);
 	}

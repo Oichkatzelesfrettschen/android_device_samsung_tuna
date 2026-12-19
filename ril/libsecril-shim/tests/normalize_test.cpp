@@ -15,6 +15,22 @@
 
 static int failures;
 
+#ifdef SECRIL_RACE_CONTROL
+/* A claim with a window between its load and its store, the shape a plain
+ * flag would have; the race check must fail on it. */
+static bool claim_under_test(int *confirmed, bool answers)
+{
+	if (!answers || __atomic_load_n(confirmed, __ATOMIC_ACQUIRE))
+		return false;
+	for (volatile int k = 0; k < 2000; k++) {
+	}
+	__atomic_store_n(confirmed, 1, __ATOMIC_RELEASE);
+	return true;
+}
+#else
+#define claim_under_test secrilClaimAnswer
+#endif
+
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
 /* Restated from ril_service.cpp, independent of the header under test. */
@@ -138,7 +154,7 @@ int main(void)
 				ready++;
 				while (ready < 2) {
 				}
-				wins += secrilClaimAnswer(&confirmed, true);
+				wins += claim_under_test(&confirmed, true);
 			};
 			std::thread a(claim);
 			std::thread b(claim);
