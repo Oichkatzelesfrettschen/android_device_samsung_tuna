@@ -254,9 +254,13 @@ static void onRequestShim(int request, void *data, size_t datalen, RIL_Token t)
 }
 
 #if SHIM_UPGRADE_VERSION >= 7
+static void onRadioStateSeen(void);
+
 static RIL_RadioState onStateRequestShim()
 {
 	RIL_RadioState state = origRilFunctions->onStateRequest();
+
+	onRadioStateSeen();
 	if (state > RADIO_STATE_UNAVAILABLE) {
 		state = RADIO_STATE_ON;
 	}
@@ -426,9 +430,12 @@ static void onRadioStateSeen(void)
 {
 	static bool confirmed;
 
-	if (confirmed || origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
+	/* Reached from the RIL's threads and from libril's state requests. */
+	if (__atomic_load_n(&confirmed, __ATOMIC_ACQUIRE) ||
+	    origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
 		return;
-	confirmed = true;
+	if (__atomic_exchange_n(&confirmed, true, __ATOMIC_ACQ_REL))
+		return;
 	if (property_set(SECRIL_BOOT_PROP, "0"))
 		RLOGW("%s: could not reset " SECRIL_BOOT_PROP, __FUNCTION__);
 }
@@ -619,6 +626,10 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 
 	/* Fix RIL issues by patching memory: post-init pass. */
 	patchMem(origRil, false);
+
+	/* The modem can leave UNAVAILABLE before origRilInit returns, while the
+	 * early radio state path still skips onRadioStateSeen. */
+	onRadioStateSeen();
 
 	/* Shim functions as needed. */
 	shimmedFunctions = *origRilFunctions;
