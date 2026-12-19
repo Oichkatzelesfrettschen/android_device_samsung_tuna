@@ -426,16 +426,23 @@ static void onRadioStateSeen(void)
 {
 	static bool confirmed;
 
-	/* An unsolicited response can arrive from a RIL thread before RIL_Init returns. */
-	if (confirmed || origRilFunctions == NULL ||
-	    origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
+	if (confirmed || origRilFunctions->onStateRequest() == RADIO_STATE_UNAVAILABLE)
 		return;
 	confirmed = true;
-	property_set(SECRIL_BOOT_PROP, "0");
+	if (property_set(SECRIL_BOOT_PROP, "0"))
+		RLOGW("%s: could not reset " SECRIL_BOOT_PROP, __FUNCTION__);
 }
 
 static void onUnsolicitedResponseShim(int unsolResponse, const void *data, size_t datalen)
 {
+	/* The radio state handlers below call into the RIL, and a RIL thread can
+	 * report a radio state change before RIL_Init returns. */
+	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED &&
+	    CC_UNLIKELY(origRilFunctions == NULL)) {
+		rilEnv->OnUnsolicitedResponse(unsolResponse, data, datalen);
+		return;
+	}
+
 	if (unsolResponse == RIL_UNSOL_RESPONSE_RADIO_STATE_CHANGED)
 		onRadioStateSeen();
 
@@ -586,7 +593,13 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 	/* origRilInit boots the modem; hold the boot back after repeated failures. */
 	{
 		int attempts = property_get_int32(SECRIL_BOOT_PROP, 0);
-		unsigned wait = secrilBootBackoff(attempts);
+		unsigned wait;
+
+		if (attempts < 0)
+			attempts = 0;
+		else if (attempts > 1000)
+			attempts = 1000;
+		wait = secrilBootBackoff(attempts);
 
 		if (wait) {
 			RLOGW("%s: %d modem boots without a modem answer; waiting %u s before the next.",
@@ -594,7 +607,8 @@ const RIL_RadioFunctions* RIL_Init(const struct RIL_Env *env, int argc, char **a
 			sleep(wait);
 		}
 		snprintf(propBuf, sizeof(propBuf), "%d", attempts + 1);
-		property_set(SECRIL_BOOT_PROP, propBuf);
+		if (property_set(SECRIL_BOOT_PROP, propBuf))
+			RLOGW("%s: could not record the boot in " SECRIL_BOOT_PROP, __FUNCTION__);
 	}
 
 	origRilFunctions = origRilInit(&shimmedEnv, argc, argv);
