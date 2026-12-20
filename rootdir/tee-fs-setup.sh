@@ -1,7 +1,7 @@
 #!/vendor/bin/sh
 # Prepares the dgs partition for the TrustZone secure storage. A mounted
 # /tee with its smc directory sets vendor.tee_fs.ready, which starts
-# smc_pa_wvdrm and tf_daemon. A partition still blank from the factory is
+# vendor.smc_pa_wvdrm and vendor.tf_daemon. A partition still blank from the factory is
 # formatted here and reported through vendor.tee_fs.formatted; init then
 # mounts it, creates /tee/smc and reboots, because tf_daemon hangs when
 # started on a filesystem created in the same boot.
@@ -21,8 +21,9 @@ if [ -e /tee/smc ]; then
     # init.rc's post-fs-data blocks in "vdc keymaster earlyBootEnded" until
     # keystore2 reaches the keymaster HAL, and keystore.tuna needs tf_daemon;
     # property triggers wait behind that action, control messages do not.
-    setprop ctl.start smc_pa_wvdrm
-    setprop ctl.start tf_daemon
+    # The vendor. service prefix gives these control names a vendor label.
+    setprop ctl.start vendor.smc_pa_wvdrm
+    setprop ctl.start vendor.tf_daemon
     exit 0
 fi
 

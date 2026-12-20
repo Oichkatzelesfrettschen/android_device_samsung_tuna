@@ -1,3 +1,8 @@
 # The OMAP4 camera HAL reads the sensor calibration dumped by dumpdcc.
 allow hal_camera_default tuna_camera_data_file:dir r_dir_perms;
 allow hal_camera_default tuna_camera_data_file:file r_file_perms;
+vndbinder_use(hal_camera_default)
+
+# CameraHal::getSocFamily() reads the SoC family; an unreadable node yields
+# SocFamily_Undefined.
+allow hal_camera_default sysfs_tuna_soc_family:file r_file_perms;

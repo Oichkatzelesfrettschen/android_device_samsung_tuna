@@ -1,0 +1,4 @@
+# gralloc.omap4 and the SGX userspace open /dev/ion read-write in every
+# process that allocates or maps graphics buffers; the allocator HAL is
+# passthrough, so system_server allocates in process too.
+allow { appdomain -isolated_app_all surfaceflinger system_server } ion_device:chr_file rw_file_perms;

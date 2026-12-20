@@ -2,3 +2,8 @@
 # nodes to the power HAL's user.
 allow init sysfs_sgxfreq:dir search;
 allow init sysfs_sgxfreq:file { setattr w_file_perms };
+
+# init.tuna.rc remounts the factory partition on /factory and mounts the
+# TrustZone storage partition on /tee.
+allow init efs_file:dir mounton;
+allow init tee_file:dir mounton;

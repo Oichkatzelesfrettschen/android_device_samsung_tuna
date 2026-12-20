@@ -14,3 +14,8 @@ type gnss_textrel_lib_file, vendor_file_type, textrel_vendor_lib_file, file_type
 
 allow rild rild_textrel_lib_file:file { r_file_perms execute execmod };
 allow hal_gnss_default gnss_textrel_lib_file:file { r_file_perms execute execmod };
+
+# The linker checks the per-library SDK and shim lists (BoardConfig.mk) in every
+# process, which stats and reads lib_gsd4t_jellybean.so; only the GNSS HAL
+# loads it.
+dontaudit domain gnss_textrel_lib_file:file { getattr read };

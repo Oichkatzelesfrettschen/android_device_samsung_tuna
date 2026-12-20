@@ -1,0 +1,4 @@
+# The SGX services init bridge (PVRSRV_BRIDGE_INITSRV_CONNECT) admits only a
+# caller with CAP_SYS_MODULE; without it the driver never completes
+# initialisation and every graphics client fails.
+allow pvrsrvinit self:capability sys_module;

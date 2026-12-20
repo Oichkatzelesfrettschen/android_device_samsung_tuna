@@ -45,6 +45,7 @@ on post-fs-data
 
     mkdir /data/radio 0775 radio radio
     mkdir /data/radio/log 0775 radio radio
+    mkdir /data/radio/misc 0770 radio radio
 
     # wpa_supplicant copies its configuration into /data/vendor/wifi/wpa and
     # refuses to add an interface while that directory is absent.
@@ -133,13 +134,13 @@ service dumpdcc /vendor/bin/dumpdcc
     disabled
     oneshot
 
-service tf_daemon /vendor/bin/tf_daemon -d -c /vendor/etc/smc_normal_world_android_cfg.ini
+service vendor.tf_daemon /vendor/bin/tf_daemon -d -c /vendor/etc/smc_normal_world_android_cfg.ini
     class core
     user drmrpc
     group drmrpc
     disabled
 
-service smc_pa_wvdrm /vendor/bin/smc_pa_ctrl -c /vendor/etc/smc_normal_world_android_cfg.ini start /vendor/firmware/smc_pa_wvdrm.ift
+service vendor.smc_pa_wvdrm /vendor/bin/smc_pa_ctrl -c /vendor/etc/smc_normal_world_android_cfg.ini start /vendor/firmware/smc_pa_wvdrm.ift
     class core
     user drmrpc
     group drmrpc
@@ -155,8 +156,9 @@ service tee_fs_setup /vendor/bin/tee-fs-setup.sh
     oneshot
 
 on property:vendor.tee_fs.ready=true
-    start smc_pa_wvdrm
-    start tf_daemon
+    restorecon_recursive /tee
+    start vendor.smc_pa_wvdrm
+    start vendor.tf_daemon
 
 # A freshly formatted dgs gets its smc directory, then the device reboots:
 # tf_daemon hangs when started on a filesystem created in the same boot.
