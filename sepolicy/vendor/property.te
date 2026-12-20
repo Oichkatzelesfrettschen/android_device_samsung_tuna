@@ -1,3 +1,5 @@
 vendor_internal_prop(tee_fs_prop)
 vendor_internal_prop(vendor_power_prop)
 vendor_internal_prop(vendor_secril_prop)
+# Starting the two TrustZone services by control message.
+vendor_internal_prop(vendor_tee_ctl_prop)

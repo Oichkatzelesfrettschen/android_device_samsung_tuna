@@ -8,3 +8,5 @@ ro.camera.legacy_camera2_shim u:object_r:camera_config_prop:s0 exact bool
 # hwui reads this in app processes to fill hardware bitmaps through a
 # stride-aware CPU copy (device.mk, Graphics).
 ro.hwui.hardware_bitmap_cpu_upload u:object_r:graphics_config_prop:s0 exact bool
+ctl.start$vendor.smc_pa_wvdrm u:object_r:vendor_tee_ctl_prop:s0
+ctl.start$vendor.tf_daemon    u:object_r:vendor_tee_ctl_prop:s0

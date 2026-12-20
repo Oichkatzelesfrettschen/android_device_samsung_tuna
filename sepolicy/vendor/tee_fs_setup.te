@@ -12,3 +12,7 @@ allow tee_fs_setup tee_block_device:blk_file rw_file_perms;
 allow tee_fs_setup kmsg_device:chr_file w_file_perms;
 allow tee_fs_setup tee_file:dir r_dir_perms;
 set_prop(tee_fs_setup, tee_fs_prop)
+# The keymaster HAL needs vendor.tf_daemon before init leaves post-fs-data,
+# whose actions block the vendor.tee_fs.ready trigger, so the script starts
+# both TrustZone services by control message.
+set_prop(tee_fs_setup, vendor_tee_ctl_prop)
