@@ -19,14 +19,24 @@
 #include <hardware/gps.h>
 
 #include <dlfcn.h>
+#include <elf.h>
 #include <errno.h>
+#include <link.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 #include <sys/cdefs.h>
 
 #include "gps.h"
 #define REAL_GPS_PATH "/vendor/lib/lib_gsd4t_jellybean.so"
+
+/* The SiRF library formats its NVM store paths as /data/system/NVM<n> and
+ * opens them with fopen. A vendor domain may not write core data under
+ * /data/system, so the shim rebinds the library's fopen import to a wrapper
+ * that maps that prefix to /data/vendor/gps. */
+#define NVM_OLD_PREFIX "/data/system/NVM"
+#define NVM_NEW_PREFIX "/data/vendor/gps/NVM"
 
 const GpsInterface* (*vendor_get_gps_interface)(struct gps_device_t* dev);
 const void* (*vendor_get_extension)(const char* name);
@@ -35,6 +45,99 @@ const void* (*vendor_get_extension)(const char* name);
  * gps.h, so the shim holds them under their real types. */
 int (*vendor_init)(GpsCallbacks_Legacy* gpsCallbacks);
 void (*vendor_set_ref_location)(const AGpsRefLocationNoLTE *agps_reflocation, size_t sz_struct);
+
+static FILE *(*vendor_fopen)(const char *path, const char *mode);
+
+static FILE *shim_fopen(const char *path, const char *mode) {
+	char mapped[64];
+	const size_t old_len = sizeof(NVM_OLD_PREFIX) - 1;
+
+	if (path && strncmp(path, NVM_OLD_PREFIX, old_len) == 0) {
+		int n = snprintf(mapped, sizeof(mapped), "%s%s", NVM_NEW_PREFIX, path + old_len);
+		if (n > 0 && (size_t)n < sizeof(mapped))
+			path = mapped;
+	}
+	return vendor_fopen(path, mode);
+}
+
+struct got_search {
+	const char *suffix;
+	uintptr_t bias;
+	const ElfW(Dyn) *dynamic;
+};
+
+static int find_library(struct dl_phdr_info *info, size_t size __unused, void *data) {
+	struct got_search *search = data;
+	size_t name_len, suffix_len;
+	int i;
+
+	if (!info->dlpi_name)
+		return 0;
+	name_len = strlen(info->dlpi_name);
+	suffix_len = strlen(search->suffix);
+	if (name_len < suffix_len ||
+			strcmp(info->dlpi_name + name_len - suffix_len, search->suffix) != 0)
+		return 0;
+	for (i = 0; i < info->dlpi_phnum; i++) {
+		if (info->dlpi_phdr[i].p_type == PT_DYNAMIC) {
+			search->bias = info->dlpi_addr;
+			search->dynamic = (const ElfW(Dyn) *)(info->dlpi_addr + info->dlpi_phdr[i].p_vaddr);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+/* Bionic binds every PLT slot at load time, so after dlopen each
+ * R_ARM_JUMP_SLOT entry of the library holds its resolved target. The slot
+ * for fopen is rewritten only while it still holds libc's fopen; any other
+ * value leaves the library untouched. */
+static void redirect_nvm_store(void) {
+	struct got_search search = { "/lib_gsd4t_jellybean.so", 0, NULL };
+	const ElfW(Dyn) *d;
+	const ElfW(Sym) *symtab = NULL;
+	const char *strtab = NULL;
+	const ElfW(Rel) *jmprel = NULL;
+	size_t pltrelsz = 0, i;
+
+	if (!dl_iterate_phdr(find_library, &search) || !search.dynamic) {
+		ALOGE("%s: library not found in the link map", __func__);
+		return;
+	}
+	for (d = search.dynamic; d->d_tag != DT_NULL; d++) {
+		switch (d->d_tag) {
+		case DT_SYMTAB: symtab = (const ElfW(Sym) *)(search.bias + d->d_un.d_ptr); break;
+		case DT_STRTAB: strtab = (const char *)(search.bias + d->d_un.d_ptr); break;
+		case DT_JMPREL: jmprel = (const ElfW(Rel) *)(search.bias + d->d_un.d_ptr); break;
+		case DT_PLTRELSZ: pltrelsz = d->d_un.d_val; break;
+		default: break;
+		}
+	}
+	if (!symtab || !strtab || !jmprel || !pltrelsz) {
+		ALOGE("%s: dynamic section lacks the PLT tables", __func__);
+		return;
+	}
+	for (i = 0; i < pltrelsz / sizeof(ElfW(Rel)); i++) {
+		const ElfW(Rel) *r = &jmprel[i];
+		const ElfW(Sym) *s = &symtab[ELF32_R_SYM(r->r_info)];
+		uintptr_t *slot;
+
+		if (ELF32_R_TYPE(r->r_info) != R_ARM_JUMP_SLOT ||
+				strcmp(strtab + s->st_name, "fopen") != 0)
+			continue;
+		slot = (uintptr_t *)(search.bias + r->r_offset);
+		if (*slot != (uintptr_t)&fopen) {
+			ALOGE("%s: fopen slot holds %#lx, not libc fopen; store stays in /data/system",
+					__func__, (unsigned long)*slot);
+			return;
+		}
+		vendor_fopen = &fopen;
+		*slot = (uintptr_t)&shim_fopen;
+		ALOGI("%s: NVM store redirected to " NVM_NEW_PREFIX "<n>", __func__);
+		return;
+	}
+	ALOGE("%s: library imports no fopen slot", __func__);
+}
 
 static void shim_set_ref_location(const AGpsRefLocation *agps_reflocation, size_t sz_struct) {
 	AGpsRefLocationNoLTE vendor_ref;
@@ -132,6 +235,8 @@ static int open_gps(const struct hw_module_t* module __unused, char const* name,
 		ALOGE("Failed to locate the GPS HAL module sym: '" HAL_MODULE_INFO_SYM_AS_STR "': %s", dlerror());
 		goto dl_err;
 	}
+
+	redirect_nvm_store();
 
 	int result = realHalSym->methods->open(realHalSym, name, device);
 	if (result < 0) {

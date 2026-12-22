@@ -53,6 +53,9 @@ on post-fs-data
     mkdir /data/vendor/wifi/wpa 0770 wifi wifi
     mkdir /data/vendor/wifi/wpa/sockets 0770 wifi wifi
 
+    # The GNSS HAL (user gps) keeps the SiRF NVM store here.
+    mkdir /data/vendor/gps 0770 gps system
+
     # The RIL blob reads the telephony provider database from the pre-N
     # credential-protected path; the symlink is recreated after boot.
     rm /data/data/com.android.providers.telephony/databases
