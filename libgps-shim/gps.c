@@ -90,8 +90,9 @@ static int find_library(struct dl_phdr_info *info, size_t size __unused, void *d
 
 /* Bionic binds every PLT slot at load time, so after dlopen each
  * R_ARM_JUMP_SLOT entry of the library holds its resolved target. The slot
- * for fopen is rewritten only while it still holds libc's fopen; any other
- * value leaves the library untouched. */
+ * for fopen is rewritten only while it still holds libc's fopen; a slot that
+ * already holds the wrapper is left as is, and any other value leaves the
+ * library untouched. */
 static void redirect_nvm_store(void) {
 	struct got_search search = { "/lib_gsd4t_jellybean.so", 0, NULL };
 	const ElfW(Dyn) *d;
@@ -126,6 +127,10 @@ static void redirect_nvm_store(void) {
 				strcmp(strtab + s->st_name, "fopen") != 0)
 			continue;
 		slot = (uintptr_t *)(search.bias + r->r_offset);
+		if (*slot == (uintptr_t)&shim_fopen) {
+			ALOGI("%s: NVM store already redirected", __func__);
+			return;
+		}
 		if (*slot != (uintptr_t)&fopen) {
 			ALOGE("%s: fopen slot holds %#lx, not libc fopen; store stays in /data/system",
 					__func__, (unsigned long)*slot);
